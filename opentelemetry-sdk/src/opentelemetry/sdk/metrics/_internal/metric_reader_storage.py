@@ -78,6 +78,12 @@ class MetricReaderStorage:
         self._instrument_class_aggregation = instrument_class_aggregation
         self._instrument_class_cardinality_limit = instrument_class_cardinality_limit or {}
 
+    def reset_after_fork(self) -> None:
+        """Start a new collection interval without acquiring any inherited locks."""
+        self._lock = RLock()
+        self._previous_collection_start_nanos = time_ns()
+        self._instrument_view_instrument_matches = {}
+
     def _new_view_instrument_match(self, view: View, instrument: _Instrument) -> _ViewInstrumentMatch:
         # pylint: disable=protected-access
         cardinality_limit = view._aggregation_cardinality_limit

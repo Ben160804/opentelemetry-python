@@ -70,6 +70,12 @@ class SynchronousMeasurementConsumer(MeasurementConsumer):
         }
         self._async_instruments: list[opentelemetry.sdk.metrics._internal.instrument._Asynchronous] = []
 
+    def reset_after_fork(self) -> None:
+        """Keep registered instruments and callbacks, but discard the parent's measurements."""
+        self._lock = Lock()
+        for storage in self._reader_storages.values():
+            storage.reset_after_fork()
+
     def consume_measurement(self, measurement: Measurement) -> None:
         should_sample_exemplar = self._sdk_config.exemplar_filter.should_sample(
             measurement.value,

@@ -234,3 +234,23 @@ class TestInMemoryMetricReaderCardinalityLimits(TestCase):
     def test_invalid_instrument_class(self):
         with self.assertRaises(ValueError):
             InMemoryMetricReader(cardinality_limits={int: 5})
+
+
+class TestForkedMeasurements(TestCase):
+    def test_child_starts_empty_with_existing_instruments(self):
+        delta = InMemoryMetricReader(preferred_temporality={Counter: AggregationTemporality.DELTA})
+        cumulative = InMemoryMetricReader()
+        provider = MeterProvider(metric_readers=[delta, cumulative])
+        self.addCleanup(provider.shutdown)
+        meter = provider.get_meter("fork")
+        counter = meter.create_counter("jobs")
+        meter.create_observable_gauge("workers", callbacks=[lambda _: [Observation(2)]])
+        counter.add(5, {"worker": "parent"})
+
+        provider._handle_fork()
+        counter.add(1, {"worker": "child"})
+        for reader in (delta, cumulative):
+            metrics = reader.get_metrics_data().resource_metrics[0].scope_metrics[0].metrics
+            points = {m.name: m.data.data_points for m in metrics}
+            self.assertEqual([(p.attributes, p.value) for p in points["jobs"]], [({"worker": "child"}, 1)])
+            self.assertEqual(points["workers"][0].value, 2)
